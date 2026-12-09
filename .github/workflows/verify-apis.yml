@@ -45,8 +45,13 @@ jobs:
           if gemini:
               try:
                   model = os.environ["DVF_TEXT_MODEL"]
-                  get("https://generativelanguage.googleapis.com/v1beta/models/" + model, {"x-goog-api-key": gemini})
-                  print("Gemini: credencial e modelo acessíveis.")
+                  catalog = get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", {"x-goog-api-key": gemini})
+                  print("Gemini: modelos com suporte a generateContent:")
+                  for entry in catalog.get("models", []):
+                      if "generateContent" in entry.get("supportedGenerationMethods", []):
+                          print("MODEL_OK:", entry.get("name", ""))
+                  selected = get("https://generativelanguage.googleapis.com/v1beta/models/" + model, {"x-goog-api-key": gemini})
+                  print("Gemini: credencial e modelo acessíveis; métodos:", selected.get("supportedGenerationMethods", []))
                   if real:
                       response = dvf_local.llm("gemini", 'Responda exclusivamente JSON: {"ok":true}')
                       if response.get("ok") is not True:
