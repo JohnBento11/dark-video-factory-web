@@ -17,7 +17,7 @@ STUDIO_ACCESS_CODE = "escolha-um-codigo-longo-e-unico"
 # Opcional:
 # GEMINI_API_KEY = "..."
 # POLLINATIONS_API_KEY = "..."
-# DVF_TEXT_MODEL = "gemini-2.5-flash"
+# DVF_TEXT_MODEL = "gemini-3.1-flash-lite"
 ```
 
 O painel exige código de acesso para evitar uso não autorizado das APIs e do render. Substitua os valores de exemplo; não reutilize sua senha de conta. Se as chaves não estiverem presentes, o painel oferece o modo básico. A hospedagem pode ter limites de memória, CPU, tempo e armazenamento; para jobs longos prefira GitHub Actions. Não existe garantia de uso ilimitado ou gratuito de APIs.
