@@ -36,3 +36,4 @@ jobs:
           path: workspace/smoke/final.mp4
           if-no-files-found: error
           retention-days: 1
+

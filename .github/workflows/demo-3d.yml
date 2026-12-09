@@ -1,0 +1,68 @@
+name: Demonstração Motion 3D
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-3d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dvf-3d-demo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar renderizador e voz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install "Pillow>=10,<15" "numpy>=1.26,<3" "edge-tts>=7,<8"
+      - name: Criar animação 3D (sem API de imagens)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-3.1-flash-lite' }}
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
+        run: |
+          if python dvf_local.py --idea "O mistério de um farol abandonado: uma história fictícia em que um boneco explorador caminha, aponta para a torre e descobre uma pista" --provider gemini --images animation3d --voice edge --orientation vertical --resolution 720 --fps 30 --scenes 3 --seconds 15 --job-dir workspace/demo3d; then
+            exit 0
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('workspace/demo3d/local_state.json')
+          s = json.loads(p.read_text(encoding='utf-8'))
+          if s.get('current_stage') != 'voice':
+              raise SystemExit('Falha em outra etapa; não serão feitas chamadas extras.')
+          s['params']['voice'] = 'system'
+          p.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding='utf-8')
+          print('Voz online indisponível; usando eSpeak local.')
+          PY
+          python dvf_local.py --resume workspace/demo3d
+      - name: Validar movimento em quadros diferentes
+        run: |
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of json workspace/demo3d/final.mp4
+          ffmpeg -hide_banner -loglevel error -y -ss 1 -i workspace/demo3d/final.mp4 -frames:v 1 workspace/demo3d/frame_a.jpg
+          ffmpeg -hide_banner -loglevel error -y -ss 2 -i workspace/demo3d/final.mp4 -frames:v 1 workspace/demo3d/frame_b.jpg
+          python - <<'PY'
+          from PIL import Image, ImageChops
+          a=Image.open('workspace/demo3d/frame_a.jpg'); b=Image.open('workspace/demo3d/frame_b.jpg')
+          assert ImageChops.difference(a,b).getbbox(), 'Quadros idênticos'
+          print('Quadros distintos confirmados.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dvf-motion-3d
+          path: |
+            workspace/demo3d/final.mp4
+            workspace/demo3d/job_summary.json
+            workspace/demo3d/captions.srt
+            workspace/demo3d/frame_a.jpg
+            workspace/demo3d/frame_b.jpg
+          if-no-files-found: error
+          retention-days: 3

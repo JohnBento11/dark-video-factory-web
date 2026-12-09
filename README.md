@@ -31,3 +31,8 @@ streamlit run app.py
 ```
 
 Requer FFmpeg com libass e espeak-ng no servidor.
+
+
+## Motion 3D (novo)
+
+Escolha `animation3d` no motor visual para renderizar personagens articulados em movimento quadro a quadro, com cenários originais, câmera móvel e boca reagindo aproximadamente à amplitude da narração. Não é uma API de vídeo nem uma sequência de imagens estáticas: o renderizador produz geometria 3D real na CPU. O Gemini pode selecionar ações (caminhar, correr, apontar, falar, descobrir) e cenários disponíveis. O estilo é estilizado, não fotorrealista; a linguagem de cena é limitada ao catálogo de cenários e ações. Não consome créditos Pollinations. Os outros modos continuam disponíveis.

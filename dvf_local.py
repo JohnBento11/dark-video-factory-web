@@ -94,7 +94,7 @@ def analyze(ref,job,provider):
             out['visual_analysis']=llm(provider,'Analise somente estilo visual destes quadros (paleta, iluminação, composição). Não copie cenas, personagens ou roteiro. Responda JSON com style, palette, lighting, camera.',frames)
             out['source']='gemini: quadros amostrados'
     return out
-def script_for(idea,n,seconds,provider,style,source_text):
+def script_for(idea,n,seconds,provider,style,source_text,animation_mode=False):
     if source_text:
         lines=[x.strip() for x in Path(source_text).read_text(encoding='utf-8-sig').splitlines() if x.strip()]
         if not lines: raise ValueError('Roteiro fornecido vazio')
@@ -106,6 +106,8 @@ Exatamente {n} cenas, duração total aproximada {seconds}s, abertura forte, des
 Não invente fatos verificáveis: marque ficção ou hipótese claramente quando necessário.
 Cada cena narração fluida (total de cerca de {max(20,round(seconds*2.3))} palavras) e descrição visual cinematográfica concreta em inglês, sem textos na imagem.
 JSON estrito: {{"title":"...","scenes":[{{"narration":"...","visual":"..."}}]}}."""
+        if animation_mode:
+            prompt += '\nPara cada cena, acrescente "setting" (lighthouse, forest, city, interior, desert, space, mountain ou ocean) e "action" (walk, run, point, talk, discover, look ou idle). Escolha um cenário e ação coerentes com a narração; alterne ações e enquadramentos. O mesmo personagem original aparece em todas as cenas.'
         data=llm(provider,prompt)
         if not isinstance(data,dict) or len(data.get('scenes',[]))!=n: raise ValueError('IA retornou quantidade de cenas incorreta')
         for s in data['scenes']:
@@ -248,12 +250,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             srt.append(f'{len(srt)+1}\n{srt_stamp(a)} --> {srt_stamp(b)}\n{" ".join(chunk)}\n')
         offset+=length
     (job/'captions.ass').write_text(ass,encoding='utf-8'); (job/'captions.srt').write_text('\n'.join(srt),encoding='utf-8')
-def render(job,scenes,w,h,fps,music,lengths):
+def render(job,scenes,w,h,fps,music,lengths,image_mode="procedural",seed=424242):
     frames=0; elapsed=0; clips=[]
     for i,length in enumerate(lengths):
         elapsed+=length; end=round(elapsed*fps); n=max(1,end-frames); frames=end
         clip=job/f'clip_{i:03}.mp4'; temp=job/f'clip_{i:03}.tmp.mp4'
-        ff('-i',job/f'image_{i:03}.jpg','-vf',f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},zoompan=z='1+0.07*on/{max(1,n-1)}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d={n}:s={w}x{h}:fps={fps},setsar=1,format=yuv420p",'-frames:v',str(n),'-c:v','libx264','-preset','fast','-crf','20',temp)
+        if image_mode=='animation3d':
+            from scene_3d import render_clip
+            render_clip(scenes[i],i,seed+i,w,h,fps,n,job/f'voice_{i:03}.wav',temp,FF)
+        else:
+            ff('-i',job/f'image_{i:03}.jpg','-vf',f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},zoompan=z='1+0.07*on/{max(1,n-1)}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d={n}:s={w}x{h}:fps={fps},setsar=1,format=yuv420p",'-frames:v',str(n),'-c:v','libx264','-preset','fast','-crf','20',temp)
         temp.replace(clip); clips.append(clip)
         log(f'Render {i+1}/{len(scenes)}')
     (job/'video_concat.txt').write_text(''.join(f"file '{p.name}'\n" for p in clips),encoding='utf-8')
@@ -299,7 +305,7 @@ def execute(a):
         w-=w%2; h-=h%2
         stage('analysis',[file_sig(p['reference']),provider,os.getenv('DVF_TEXT_MODEL')],lambda:isinstance(read(job/'blueprint.json'),dict),lambda:atomic(job/'blueprint.json',analyze(p['reference'],job,provider)))
         style=read(job/'blueprint.json')
-        stage('script',[p['idea'],p['scenes'],p['seconds'],provider,style,file_sig(p['script_file']),os.getenv('DVF_OLLAMA_MODEL'),os.getenv('DVF_TEXT_MODEL')],lambda:bool(read(job/'script.json')['scenes']),lambda:atomic(job/'script.json',script_for(p['idea'],p['scenes'],p['seconds'],provider,style,p['script_file'])))
+        stage('script',[p['idea'],p['scenes'],p['seconds'],provider,style,file_sig(p['script_file']),os.getenv('DVF_OLLAMA_MODEL'),os.getenv('DVF_TEXT_MODEL'),p['images']=='animation3d'],lambda:bool(read(job/'script.json')['scenes']),lambda:atomic(job/'script.json',script_for(p['idea'],p['scenes'],p['seconds'],provider,style,p['script_file'],p['images']=='animation3d')))
         script=read(job/'script.json'); scenes=script['scenes']; n=len(scenes)
         def voices():
             for i,s in enumerate(scenes):
@@ -310,7 +316,10 @@ def execute(a):
         def visuals():
             for i,s in enumerate(scenes):
                 log(f'Imagem {i+1}/{n}'); out=job/f'image_{i:03}.jpg'; sd=p['seed']+i
-                if p['images']=='pollinations': pollinations(out,s['visual'],sd,w,h)
+                if p['images']=='animation3d':
+                    from scene_3d import preview_image
+                    preview_image(s,i,sd,w,h,out)
+                elif p['images']=='pollinations': pollinations(out,s['visual'],sd,w,h)
                 elif p['images']=='comfyui': comfy(out,s['visual'],sd,w,h)
                 else: artwork(out,w,h,sd+int(digest(s['visual'])[:6],16),s['visual'])
         def images_ok():
@@ -319,8 +328,8 @@ def execute(a):
                     with Image.open(job/f'image_{i:03}.jpg') as img: img.verify()
                 return True
             except Exception: return False
-        stage('visual',[scenes,p['images'],p['seed'],w,h,os.getenv('DVF_COMFYUI_TEMPLATE')],images_ok,visuals)
-        stage('render',[state['stages']['voice'],state['stages']['visual'],w,h,p['fps'],file_sig(p['music'])],lambda:valid_video(job/'final.mp4'),lambda:render(job,scenes,w,h,p['fps'],p['music'],lengths))
+        stage('visual',[scenes,p['images'],p['seed'],w,h,os.getenv('DVF_COMFYUI_TEMPLATE'),'motion3d-v1' if p['images']=='animation3d' else None],images_ok,visuals)
+        stage('render',[state['stages']['voice'],state['stages']['visual'],w,h,p['fps'],file_sig(p['music'])],lambda:valid_video(job/'final.mp4'),lambda:render(job,scenes,w,h,p['fps'],p['music'],lengths,p['images'],p['seed']))
         summary={'title':script.get('title',p['idea']),'duration':duration(job/'final.mp4'),'resolution':f'{w}x{h}','fps':p['fps'],'scenes':n,'script_source':script.get('source'),'image_source':p['images'],'caption_timing':'aproximado por palavra','final':str(job/'final.mp4')}
         stage('summary',summary,lambda:isinstance(read(job/'job_summary.json'),dict),lambda:atomic(job/'job_summary.json',summary))
         state.update(status='completed',current_stage='summary',final_video=str(job/'final.mp4')); state.pop('error',None); atomic(job/'local_state.json',state); log(str(job/'final.mp4'))
@@ -332,7 +341,7 @@ def parser():
     a.add_argument('--idea'); a.add_argument('--reference'); a.add_argument('--resume'); a.add_argument('--job-dir')
     a.add_argument('--provider',choices=['basic','ollama','gemini'],default='basic')
     a.add_argument('--voice',choices=['system','piper','edge','flite-test'],default='system')
-    a.add_argument('--images',choices=['procedural','comfyui','pollinations'],default='procedural')
+    a.add_argument('--images',choices=['procedural','comfyui','pollinations','animation3d'],default='procedural')
     a.add_argument('--scenes',type=int,choices=range(3,31),default=6); a.add_argument('--seconds',type=int,default=60)
     a.add_argument('--resolution',type=int,choices=[360,720,1080],default=1080)
     a.add_argument('--orientation',choices=['vertical','horizontal'],default='vertical'); a.add_argument('--fps',type=int,choices=[24,30,60],default=30)
@@ -342,3 +351,4 @@ if __name__=='__main__':
     try: execute(parser().parse_args())
     except KeyboardInterrupt: sys.exit(130)
     except Exception as e: log(f'ERRO: {e}'); sys.exit(1)
+

@@ -95,3 +95,4 @@ jobs:
               raise SystemExit("Pendências: " + ", ".join(errors))
           print("Verificação finalizada. Geração real só é testada quando habilitada.")
           PY
+

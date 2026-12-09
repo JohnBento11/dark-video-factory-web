@@ -58,7 +58,7 @@ with st.form('production'):
     ideas=st.text_area('Temas dos vídeos — um por linha',height=100,placeholder='A misteriosa cidade que desapareceu do mapa')
     a,b=st.columns(2)
     provider=a.selectbox('Roteiro',['Gemini IA','Básico (template)'] if gemini else ['Básico (template)'])
-    images=b.selectbox('Imagens',['Pollinations IA','Arte procedural'] if poll else ['Arte procedural'])
+    images=b.selectbox('Motor visual',['Animação 3D (personagens em movimento)']+(['Pollinations IA'] if poll else [])+['Arte procedural'])
     a,b,c=st.columns(3)
     orientation=a.selectbox('Formato',['Vertical • 9:16','Horizontal • 16:9'])
     resolution=b.selectbox('Resolução',[720,1080,360],format_func=lambda x:f'{x}p')
@@ -81,7 +81,7 @@ if submit:
     else:
         for idea in lines:
             d=session/uuid.uuid4().hex; d.mkdir()
-            spec={'idea':idea,'provider':'gemini' if provider=='Gemini IA' else 'basic','voice':'edge' if voice=='Neural Edge' else 'system','images':'pollinations' if images=='Pollinations IA' else 'procedural','orientation':'vertical' if orientation.startswith('Vertical') else 'horizontal','resolution':resolution,'fps':fps,'scenes':scenes,'seconds':seconds}
+            spec={'idea':idea,'provider':'gemini' if provider=='Gemini IA' else 'basic','voice':'edge' if voice=='Neural Edge' else 'system','images':'animation3d' if images.startswith('Animação 3D') else 'pollinations' if images=='Pollinations IA' else 'procedural','orientation':'vertical' if orientation.startswith('Vertical') else 'horizontal','resolution':resolution,'fps':fps,'scenes':scenes,'seconds':seconds}
             for k,upload in [('reference',reference),('music',music)]:
                 if upload:
                     p=d/(k+Path(upload.name).suffix.lower()); p.write_bytes(upload.getvalue()); spec[k]=str(p)
@@ -89,7 +89,7 @@ if submit:
                 p=d/'input.txt';p.write_text(script,encoding='utf8');spec['script_file']=str(p)
             st.session_state.jobs.append({'dir':str(d),'spec':spec,'status':'queued','error':''})
         st.rerun()
-st.caption('O modo básico usa roteiro genérico e arte abstrata. Para conteúdo editorial original e imagens semânticas, use Gemini e Pollinations ou forneça roteiro próprio.')
+st.caption('Animação 3D: personagens articulados e cenários 3D, com movimento a cada quadro, sem consumir créditos de imagens. O estilo é original e estilizado. Gemini ajuda a dirigir cada cena.')
 st.subheader('02 / Linha de produção')
 if not st.session_state.jobs: st.info('Nenhum projeto na fila. Crie o primeiro acima.')
 else:
@@ -158,3 +158,4 @@ else:
             elif j['error']:st.error(j['error'])
             else:st.caption(j['status'])
 st.caption('Os arquivos da sessão ficam no armazenamento temporário do servidor; baixe seus vídeos antes de sair. A hospedagem e as APIs podem ter limites/cotas.')
+

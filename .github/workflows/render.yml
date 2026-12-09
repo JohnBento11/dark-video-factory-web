@@ -15,8 +15,8 @@ on:
       images:
         description: Motor visual
         type: choice
-        options: [procedural, pollinations]
-        default: procedural
+        options: [animation3d, pollinations, procedural]
+        default: animation3d
       voice:
         description: Narração
         type: choice
@@ -65,7 +65,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
-          python -m pip install "Pillow>=10,<15" "edge-tts>=7,<8"
+          python -m pip install "Pillow>=10,<15" "edge-tts>=7,<8" "numpy>=1.26,<3"
       - name: Produzir
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -93,3 +93,4 @@ jobs:
             workspace/cloud/captions.srt
           if-no-files-found: error
           retention-days: 3
+
