@@ -26,7 +26,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
-          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-2.5-flash' }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-3.1-flash-lite' }}
           DVF_POLLINATIONS_MODEL: ${{ vars.DVF_POLLINATIONS_MODEL || 'black-forest-labs/flux.1-schnell' }}
         run: |
           if python dvf_local.py --idea "O mistério de um farol abandonado — história fictícia" --provider gemini --images pollinations --voice edge --orientation vertical --resolution 720 --fps 30 --scenes 3 --seconds 25 --job-dir workspace/demo; then
