@@ -1,5 +1,9 @@
 name: Verificar conexões de IA
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-apis.yml'
   workflow_dispatch:
     inputs:
       test_generation:
