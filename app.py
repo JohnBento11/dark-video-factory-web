@@ -118,7 +118,7 @@ else:
                     else:
                         cmd+=['--job-dir',str(destination)]
                         for k,v in j['spec'].items():cmd+=['--'+k.replace('_','-'),str(v)]
-                    env={**os.environ,'PYTHONUTF8':'1','GEMINI_API_KEY':secret('GEMINI_API_KEY'),'POLLINATIONS_API_KEY':secret('POLLINATIONS_API_KEY'),'DVF_TEXT_MODEL':secret('DVF_TEXT_MODEL','gemini-2.5-flash')}
+                    env={**os.environ,'PYTHONUTF8':'1','GEMINI_API_KEY':secret('GEMINI_API_KEY'),'POLLINATIONS_API_KEY':secret('POLLINATIONS_API_KEY'),'DVF_TEXT_MODEL':secret('DVF_TEXT_MODEL','gemini-3.1-flash-lite')}
                     with st.status(j['spec']['idea'],expanded=True) as status:
                         progress=st.progress(0); log=st.empty()
                         try:
