@@ -47,7 +47,13 @@ def http_json(url,body,headers=None,timeout=180):
             with urllib.request.urlopen(req,timeout=timeout) as r: return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code not in (429,500,502,503,504) or attempt==2:
-                raise RuntimeError(f'Serviço retornou HTTP {e.code}; confira configuração e cotas.') from None
+                detail = ''
+                try:
+                    payload = json.loads(e.read(8192))
+                    status = str(payload.get('error', {}).get('status', ''))
+                    if re.fullmatch(r'[A-Z_]{1,60}', status): detail = ' (' + status + ')'
+                except Exception: pass
+                raise RuntimeError(f'Serviço retornou HTTP {e.code}{detail}; confira configuração e cotas.') from None
         except (TimeoutError, urllib.error.URLError) as e:
             if attempt==2: raise RuntimeError('Serviço indisponível; confira conexão e tente retomar.') from None
         time.sleep(2**attempt*3)
@@ -55,7 +61,7 @@ def llm(provider,prompt,frames=()):
     if provider=='gemini':
         key=os.getenv('GEMINI_API_KEY')
         if not key: raise RuntimeError('Configure GEMINI_API_KEY no .env.')
-        model=os.getenv('DVF_TEXT_MODEL','gemini-2.5-flash')
+        model=os.getenv('DVF_TEXT_MODEL','gemini-3.1-flash-lite')
         if not re.fullmatch(r'[a-zA-Z0-9_.-]+',model): raise ValueError('Modelo Gemini inválido')
         parts=[{'text':prompt}]+[{'inlineData':{'mimeType':'image/jpeg','data':base64.b64encode(p.read_bytes()).decode()}} for p in frames]
         data=http_json(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',{'contents':[{'parts':parts}],'generationConfig':{'responseMimeType':'application/json'}},{'x-goog-api-key':key})
