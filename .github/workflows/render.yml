@@ -10,8 +10,8 @@ on:
       provider:
         description: Motor de roteiro
         type: choice
-        options: [basic, gemini]
-        default: basic
+        options: [gemini, basic]
+        default: gemini
       images:
         description: Motor visual
         type: choice
@@ -20,8 +20,8 @@ on:
       voice:
         description: Narração
         type: choice
-        options: [system, edge]
-        default: system
+        options: [edge, system]
+        default: edge
       orientation:
         description: Formato
         type: choice
@@ -95,6 +95,8 @@ jobs:
             workspace/cloud/final.mp4
             workspace/cloud/job_summary.json
             workspace/cloud/captions.srt
+            workspace/cloud/storyboard.json
+            workspace/cloud/cinematic_*/shots.json
           if-no-files-found: error
           retention-days: 3
 
