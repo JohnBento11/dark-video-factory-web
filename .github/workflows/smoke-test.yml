@@ -1,0 +1,38 @@
+name: Validação do motor
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dvf_local.py'
+      - 'app.py'
+      - '.github/workflows/smoke-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar componentes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install "Pillow>=10,<15"
+      - name: Validar Python
+        run: python -m py_compile app.py dvf_local.py
+      - name: Render real de teste
+        run: |
+          printf '%s\n' 'Este é um teste.' 'O vídeo foi gerado.' 'Tudo pronto.' > roteiro.txt
+          python dvf_local.py --idea "Teste DVF" --script-file roteiro.txt --voice system --scenes 3 --resolution 360 --fps 30 --job-dir workspace/smoke
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of json workspace/smoke/final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-mp4
+          path: workspace/smoke/final.mp4
+          if-no-files-found: error
+          retention-days: 1
