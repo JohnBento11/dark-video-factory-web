@@ -27,7 +27,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
-          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-2.5-flash' }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-3.1-flash-lite' }}
           DVF_POLLINATIONS_MODEL: ${{ vars.DVF_POLLINATIONS_MODEL || 'black-forest-labs/flux.1-schnell' }}
           TEST_GENERATION: ${{ inputs.test_generation }}
         run: |
