@@ -1,0 +1,93 @@
+name: Produzir vídeo Dark
+run-name: "DVF / Render #${{ github.run_number }}"
+on:
+  workflow_dispatch:
+    inputs:
+      idea:
+        description: Tema do vídeo (não coloque informação privada)
+        required: true
+        type: string
+      provider:
+        description: Motor de roteiro
+        type: choice
+        options: [basic, gemini]
+        default: basic
+      images:
+        description: Motor visual
+        type: choice
+        options: [procedural, pollinations]
+        default: procedural
+      voice:
+        description: Narração
+        type: choice
+        options: [system, edge]
+        default: system
+      orientation:
+        description: Formato
+        type: choice
+        options: [vertical, horizontal]
+        default: vertical
+      resolution:
+        description: Resolução
+        type: choice
+        options: ['720', '1080', '360']
+        default: '720'
+      fps:
+        description: FPS
+        type: choice
+        options: ['30', '24', '60']
+        default: '30'
+      scenes:
+        description: Quantidade de cenas (3–15)
+        type: choice
+        options: ['3', '6', '10', '15']
+        default: '6'
+      seconds:
+        description: Duração-alvo (segundos)
+        type: choice
+        options: ['30', '60', '90', '120']
+        default: '60'
+permissions:
+  contents: read
+concurrency:
+  group: dvf-render-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar renderizador e voz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install "Pillow>=10,<15" "edge-tts>=7,<8"
+      - name: Produzir
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          IDEA: ${{ inputs.idea }}
+          PROVIDER: ${{ inputs.provider }}
+          IMAGES: ${{ inputs.images }}
+          VOICE: ${{ inputs.voice }}
+          ORIENTATION: ${{ inputs.orientation }}
+          RESOLUTION: ${{ inputs.resolution }}
+          FPS: ${{ inputs.fps }}
+          SCENES: ${{ inputs.scenes }}
+          TARGET_SECONDS: ${{ inputs.seconds }}
+        run: |
+          python dvf_local.py --idea "$IDEA" --provider "$PROVIDER" --images "$IMAGES" --voice "$VOICE" --orientation "$ORIENTATION" --resolution "$RESOLUTION" --fps "$FPS" --scenes "$SCENES" --seconds "$TARGET_SECONDS" --job-dir workspace/cloud
+      - name: Disponibilizar MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: dark-video-${{ github.run_number }}
+          path: |
+            workspace/cloud/final.mp4
+            workspace/cloud/job_summary.json
+            workspace/cloud/captions.srt
+          if-no-files-found: error
+          retention-days: 3
