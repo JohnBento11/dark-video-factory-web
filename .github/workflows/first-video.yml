@@ -1,0 +1,57 @@
+name: Primeiro vídeo com IA
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/first-video.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first_video:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dvf-demo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar componentes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install "Pillow>=10,<15" "edge-tts>=7,<8"
+      - name: Gerar roteiro, narração, imagens e MP4
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-2.5-flash' }}
+          DVF_POLLINATIONS_MODEL: ${{ vars.DVF_POLLINATIONS_MODEL || 'black-forest-labs/flux.1-schnell' }}
+        run: |
+          if python dvf_local.py --idea "O mistério de um farol abandonado — história fictícia" --provider gemini --images pollinations --voice edge --orientation vertical --resolution 720 --fps 30 --scenes 3 --seconds 25 --job-dir workspace/demo; then
+            exit 0
+          fi
+          # Se a voz online estiver indisponível, preserve roteiro e use voz local.
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('workspace/demo/local_state.json')
+          s = json.loads(p.read_text(encoding='utf-8'))
+          if s.get('current_stage') != 'voice':
+              raise SystemExit('Falha em outra etapa; nenhuma chamada extra será feita.')
+          s['params']['voice'] = 'system'
+          p.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding='utf-8')
+          print('Voz online indisponível; retomando com eSpeak local.')
+          PY
+          python dvf_local.py --resume workspace/demo
+      - name: Entregar vídeo
+        uses: actions/upload-artifact@v4
+        with:
+          name: primeiro-video-dark
+          path: |
+            workspace/demo/final.mp4
+            workspace/demo/job_summary.json
+            workspace/demo/captions.srt
+          if-no-files-found: error
+          retention-days: 3
