@@ -1,3 +1,7 @@
 ffmpeg
 espeak-ng
 fonts-dejavu-core
+blender
+xvfb
+libgl1-mesa-dri
+libegl1

@@ -58,7 +58,7 @@ with st.form('production'):
     ideas=st.text_area('Temas dos vídeos — um por linha',height=100,placeholder='A misteriosa cidade que desapareceu do mapa')
     a,b=st.columns(2)
     provider=a.selectbox('Roteiro',['Gemini IA','Básico (template)'] if gemini else ['Básico (template)'])
-    images=b.selectbox('Motor visual',['Animação 3D (personagens em movimento)']+(['Pollinations IA'] if poll else [])+['Arte procedural'])
+    images=b.selectbox('Motor visual',['Cinema 3D (Blender — múltiplos planos)','Animação 3D leve']+(['Pollinations IA'] if poll else [])+['Arte procedural'])
     a,b,c=st.columns(3)
     orientation=a.selectbox('Formato',['Vertical • 9:16','Horizontal • 16:9'])
     resolution=b.selectbox('Resolução',[720,1080,360],format_func=lambda x:f'{x}p')
@@ -81,7 +81,7 @@ if submit:
     else:
         for idea in lines:
             d=session/uuid.uuid4().hex; d.mkdir()
-            spec={'idea':idea,'provider':'gemini' if provider=='Gemini IA' else 'basic','voice':'edge' if voice=='Neural Edge' else 'system','images':'animation3d' if images.startswith('Animação 3D') else 'pollinations' if images=='Pollinations IA' else 'procedural','orientation':'vertical' if orientation.startswith('Vertical') else 'horizontal','resolution':resolution,'fps':fps,'scenes':scenes,'seconds':seconds}
+            spec={'idea':idea,'provider':'gemini' if provider=='Gemini IA' else 'basic','voice':'edge' if voice=='Neural Edge' else 'system','images':'cinematic3d' if images.startswith('Cinema 3D') else 'animation3d' if images.startswith('Animação 3D') else 'pollinations' if images=='Pollinations IA' else 'procedural','orientation':'vertical' if orientation.startswith('Vertical') else 'horizontal','resolution':resolution,'fps':fps,'scenes':scenes,'seconds':seconds}
             for k,upload in [('reference',reference),('music',music)]:
                 if upload:
                     p=d/(k+Path(upload.name).suffix.lower()); p.write_bytes(upload.getvalue()); spec[k]=str(p)
@@ -89,7 +89,7 @@ if submit:
                 p=d/'input.txt';p.write_text(script,encoding='utf8');spec['script_file']=str(p)
             st.session_state.jobs.append({'dir':str(d),'spec':spec,'status':'queued','error':''})
         st.rerun()
-st.caption('Animação 3D: personagens articulados e cenários 3D, com movimento a cada quadro, sem consumir créditos de imagens. O estilo é original e estilizado. Gemini ajuda a dirigir cada cena.')
+st.caption('Cinema 3D: Blender, iluminação e sombras, múltiplos planos por cena, ações e objetos. Render mais demorado, sem créditos de imagem. O motor leve continua disponível.')
 st.subheader('02 / Linha de produção')
 if not st.session_state.jobs: st.info('Nenhum projeto na fila. Crie o primeiro acima.')
 else:

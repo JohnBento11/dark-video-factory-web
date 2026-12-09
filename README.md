@@ -36,3 +36,7 @@ Requer FFmpeg com libass e espeak-ng no servidor.
 ## Motion 3D (novo)
 
 Escolha `animation3d` no motor visual para renderizar personagens articulados em movimento quadro a quadro, com cenários originais, câmera móvel e boca reagindo aproximadamente à amplitude da narração. Não é uma API de vídeo nem uma sequência de imagens estáticas: o renderizador produz geometria 3D real na CPU. O Gemini pode selecionar ações (caminhar, correr, apontar, falar, descobrir) e cenários disponíveis. O estilo é estilizado, não fotorrealista; a linguagem de cena é limitada ao catálogo de cenários e ações. Não consome créditos Pollinations. Os outros modos continuam disponíveis.
+
+## Cinema 3D — direção e animação Blender
+
+Escolha `cinematic3d` no motor visual. O Gemini produz o plano de filmagem com 2 a 3 enquadramentos por cena, ações de personagens, cenários físicos e adereços específicos. O Blender renderiza materiais, luzes, sombras, profundidade de campo, câmera e objetos animados. A narração é voz em off; os personagens não ficam interpretando o áudio parado. O modo 3D leve e o de imagens permanecem disponíveis. Por padrão, renderiza a geometria a 12 fps e interpola por fluxo óptico para o FPS escolhido; a variável de repositório DVF_CINEMA_NATIVE_FPS permite 15, 18, 24 ou 30 fps nativos, com maior tempo de render. A duração e a qualidade são limitadas pelo CPU do runner. Não usa créditos de imagem; Gemini permanece opcional.

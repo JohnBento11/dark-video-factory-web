@@ -108,6 +108,8 @@ Cada cena narração fluida (total de cerca de {max(20,round(seconds*2.3))} pala
 JSON estrito: {{"title":"...","scenes":[{{"narration":"...","visual":"..."}}]}}."""
         if animation_mode:
             prompt += '\nPara cada cena, acrescente "setting" (lighthouse, forest, city, interior, desert, space, mountain ou ocean) e "action" (walk, run, point, talk, discover, look ou idle). Escolha um cenário e ação coerentes com a narração; alterne ações e enquadramentos. O mesmo personagem original aparece em todas as cenas.'
+        if animation_mode=='cinematic3d':
+            prompt += '\nDIREÇÃO CINEMATOGRÁFICA: a narração é voz em off. Não deixe o personagem parado falando para a câmera. Cada cena deve representar uma ação física diferente e, sempre que fizer sentido, um cenário diferente do anterior. Adicione "prop" (compass, key, map, lantern, chest, device) e "shots" (array de 2 a 3 objetos com "framing": establishing, tracking, detail, reveal, reaction, overhead ou silhouette; "action": walk, run, chase, approach, escape, point, discover, inspect, pick_up, open, look, reaction, signal ou idle). Alterne plano geral, ação, detalhe de objeto e revelação; evite repetir enquadramentos e ações consecutivos. Inclua ao menos um plano sem personagem em primeiro plano. Faça o conteúdo visual acompanhar os acontecimentos específicos da história.'
         data=llm(provider,prompt)
         if not isinstance(data,dict) or len(data.get('scenes',[]))!=n: raise ValueError('IA retornou quantidade de cenas incorreta')
         for s in data['scenes']:
@@ -255,7 +257,10 @@ def render(job,scenes,w,h,fps,music,lengths,image_mode="procedural",seed=424242)
     for i,length in enumerate(lengths):
         elapsed+=length; end=round(elapsed*fps); n=max(1,end-frames); frames=end
         clip=job/f'clip_{i:03}.mp4'; temp=job/f'clip_{i:03}.tmp.mp4'
-        if image_mode=='animation3d':
+        if image_mode=='cinematic3d':
+            from cinematic_renderer import render_clip
+            render_clip(scenes[i],i,seed+i,w,h,fps,n,job/f'voice_{i:03}.wav',temp,FF)
+        elif image_mode=='animation3d':
             from scene_3d import render_clip
             render_clip(scenes[i],i,seed+i,w,h,fps,n,job/f'voice_{i:03}.wav',temp,FF)
         else:
@@ -305,7 +310,7 @@ def execute(a):
         w-=w%2; h-=h%2
         stage('analysis',[file_sig(p['reference']),provider,os.getenv('DVF_TEXT_MODEL')],lambda:isinstance(read(job/'blueprint.json'),dict),lambda:atomic(job/'blueprint.json',analyze(p['reference'],job,provider)))
         style=read(job/'blueprint.json')
-        stage('script',[p['idea'],p['scenes'],p['seconds'],provider,style,file_sig(p['script_file']),os.getenv('DVF_OLLAMA_MODEL'),os.getenv('DVF_TEXT_MODEL'),p['images']=='animation3d'],lambda:bool(read(job/'script.json')['scenes']),lambda:atomic(job/'script.json',script_for(p['idea'],p['scenes'],p['seconds'],provider,style,p['script_file'],p['images']=='animation3d')))
+        stage('script',[p['idea'],p['scenes'],p['seconds'],provider,style,file_sig(p['script_file']),os.getenv('DVF_OLLAMA_MODEL'),os.getenv('DVF_TEXT_MODEL'),p['images'] if p['images'] in ('animation3d','cinematic3d') else False],lambda:bool(read(job/'script.json')['scenes']),lambda:atomic(job/'script.json',script_for(p['idea'],p['scenes'],p['seconds'],provider,style,p['script_file'],p['images'] if p['images'] in ('animation3d','cinematic3d') else False)))
         script=read(job/'script.json'); scenes=script['scenes']; n=len(scenes)
         def voices():
             for i,s in enumerate(scenes):
@@ -314,6 +319,8 @@ def execute(a):
         lengths=[duration(job/f'voice_{i:03}.wav') for i in range(n)]
         captions(scenes,lengths,w,h,job)
         def visuals():
+            if p['images']=='cinematic3d':
+                atomic(job/'storyboard.json',{'engine':'Blender','scenes':scenes});log('Storyboard 3D cinematográfico preparado.');return
             for i,s in enumerate(scenes):
                 log(f'Imagem {i+1}/{n}'); out=job/f'image_{i:03}.jpg'; sd=p['seed']+i
                 if p['images']=='animation3d':
@@ -323,14 +330,25 @@ def execute(a):
                 elif p['images']=='comfyui': comfy(out,s['visual'],sd,w,h)
                 else: artwork(out,w,h,sd+int(digest(s['visual'])[:6],16),s['visual'])
         def images_ok():
+            if p['images']=='cinematic3d':return (job/'storyboard.json').is_file()
             try:
                 for i in range(n):
                     with Image.open(job/f'image_{i:03}.jpg') as img: img.verify()
                 return True
             except Exception: return False
-        stage('visual',[scenes,p['images'],p['seed'],w,h,os.getenv('DVF_COMFYUI_TEMPLATE'),'motion3d-v1' if p['images']=='animation3d' else None],images_ok,visuals)
-        stage('render',[state['stages']['voice'],state['stages']['visual'],w,h,p['fps'],file_sig(p['music'])],lambda:valid_video(job/'final.mp4'),lambda:render(job,scenes,w,h,p['fps'],p['music'],lengths,p['images'],p['seed']))
+        stage('visual',[scenes,p['images'],p['seed'],w,h,os.getenv('DVF_COMFYUI_TEMPLATE'),'cinema-v1' if p['images']=='cinematic3d' else 'motion3d-v1' if p['images']=='animation3d' else None],images_ok,visuals)
+        stage('render',[state['stages']['voice'],state['stages']['visual'],w,h,p['fps'],file_sig(p['music']),[os.getenv('DVF_CINEMA_NATIVE_FPS','12'),os.getenv('DVF_CINEMA_MAX_SHORT_SIDE','1080'),'cinema-v1'] if p['images']=='cinematic3d' else None],lambda:valid_video(job/'final.mp4'),lambda:render(job,scenes,w,h,p['fps'],p['music'],lengths,p['images'],p['seed']))
         summary={'title':script.get('title',p['idea']),'duration':duration(job/'final.mp4'),'resolution':f'{w}x{h}','fps':p['fps'],'scenes':n,'script_source':script.get('source'),'image_source':p['images'],'caption_timing':'aproximado por palavra','final':str(job/'final.mp4')}
+        if p['images']=='cinematic3d':
+            manifests=[]; encodings=[]
+            for i in range(n):
+                try:
+                    manifests.append(read(job/f'cinematic_{i:03}'/'shots.json'))
+                    encodings.append(read(job/f'cinematic_{i:03}'/'signature.json'))
+                except Exception:pass
+            summary['shot_count']=sum(len(m.get('shots',[])) for m in manifests)
+            summary['shot_plan']=manifests
+            summary['cinematic_encoding']=encodings
         stage('summary',summary,lambda:isinstance(read(job/'job_summary.json'),dict),lambda:atomic(job/'job_summary.json',summary))
         state.update(status='completed',current_stage='summary',final_video=str(job/'final.mp4')); state.pop('error',None); atomic(job/'local_state.json',state); log(str(job/'final.mp4'))
     except BaseException as e:
@@ -341,7 +359,7 @@ def parser():
     a.add_argument('--idea'); a.add_argument('--reference'); a.add_argument('--resume'); a.add_argument('--job-dir')
     a.add_argument('--provider',choices=['basic','ollama','gemini'],default='basic')
     a.add_argument('--voice',choices=['system','piper','edge','flite-test'],default='system')
-    a.add_argument('--images',choices=['procedural','comfyui','pollinations','animation3d'],default='procedural')
+    a.add_argument('--images',choices=['procedural','comfyui','pollinations','animation3d','cinematic3d'],default='procedural')
     a.add_argument('--scenes',type=int,choices=range(3,31),default=6); a.add_argument('--seconds',type=int,default=60)
     a.add_argument('--resolution',type=int,choices=[360,720,1080],default=1080)
     a.add_argument('--orientation',choices=['vertical','horizontal'],default='vertical'); a.add_argument('--fps',type=int,choices=[24,30,60],default=30)

@@ -15,8 +15,8 @@ on:
       images:
         description: Motor visual
         type: choice
-        options: [animation3d, pollinations, procedural]
-        default: animation3d
+        options: [cinematic3d, animation3d, pollinations, procedural]
+        default: cinematic3d
       voice:
         description: Narração
         type: choice
@@ -55,7 +55,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,6 +66,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
           python -m pip install "Pillow>=10,<15" "edge-tts>=7,<8" "numpy>=1.26,<3"
+      - name: Instalar Blender para Cinema 3D
+        if: inputs.images == 'cinematic3d'
+        run: sudo apt-get install -y blender xvfb libgl1-mesa-dri libegl1
       - name: Produzir
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -81,6 +84,7 @@ jobs:
           FPS: ${{ inputs.fps }}
           SCENES: ${{ inputs.scenes }}
           TARGET_SECONDS: ${{ inputs.seconds }}
+          DVF_CINEMA_NATIVE_FPS: ${{ vars.DVF_CINEMA_NATIVE_FPS || '12' }}
         run: |
           python dvf_local.py --idea "$IDEA" --provider "$PROVIDER" --images "$IMAGES" --voice "$VOICE" --orientation "$ORIENTATION" --resolution "$RESOLUTION" --fps "$FPS" --scenes "$SCENES" --seconds "$TARGET_SECONDS" --job-dir workspace/cloud
       - name: Disponibilizar MP4

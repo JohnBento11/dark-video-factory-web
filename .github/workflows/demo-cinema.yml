@@ -1,0 +1,79 @@
+name: Demonstração Cinema 3D
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-cinema.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dvf-cinema-demo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Blender e FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb libgl1-mesa-dri libegl1 ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install "Pillow>=10,<15" "numpy>=1.26,<3" "edge-tts>=7,<8"
+      - name: Produzir três ambientes animados
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-3.1-flash-lite' }}
+          DVF_CINEMA_NATIVE_FPS: '10'
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
+        run: |
+          if python dvf_local.py --idea "História fictícia curtíssima em três ambientes: dois exploradores atravessam uma floresta com um mapa; chegam a um farol iluminado; abrem um baú em uma sala secreta. Três cenas diferentes: forest/map, lighthouse/lantern, interior/chest. Narração total de 20 palavras." --provider gemini --images cinematic3d --voice edge --orientation vertical --resolution 720 --fps 30 --scenes 3 --seconds 10 --job-dir workspace/cinema-demo; then
+            exit 0
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('workspace/cinema-demo/local_state.json')
+          s = json.loads(p.read_text(encoding='utf-8'))
+          if s.get('current_stage') != 'voice':
+              raise SystemExit('Falha em outra etapa; sem chamadas extras.')
+          s['params']['voice'] = 'system'
+          p.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding='utf-8')
+          PY
+          python dvf_local.py --resume workspace/cinema-demo
+      - name: Verificar cinema, enquadramentos e vídeo
+        run: |
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of json workspace/cinema-demo/final.mp4
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          p=Path('workspace/cinema-demo')
+          s=json.loads((p/'job_summary.json').read_text())
+          assert s['shot_count'] >= 6, s
+          v=json.loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height,r_frame_rate','-of','json',str(p/'final.mp4')]))['streams'][0]
+          assert (v['width'],v['height'],v['r_frame_rate']) == (720,1280,'30/1'), v
+          print('Planos:',s['shot_count'])
+          print(json.dumps(s['shot_plan'],ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dvf-cinema-3d
+          path: |
+            workspace/cinema-demo/final.mp4
+            workspace/cinema-demo/job_summary.json
+            workspace/cinema-demo/captions.srt
+            workspace/cinema-demo/storyboard.json
+            workspace/cinema-demo/cinematic_*/shots.json
+            workspace/cinema-demo/cinematic_*/preview.jpg
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cinema-diagnostics
+          path: workspace/cinema-demo/cinematic_*/blender.log
+          if-no-files-found: ignore
+          retention-days: 3
