@@ -1,0 +1,88 @@
+name: Verificar conexões de IA
+on:
+  workflow_dispatch:
+    inputs:
+      test_generation:
+        description: "Testar geração real (pode consumir créditos das APIs)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependência de imagens
+        run: python -m pip install "Pillow>=10,<15"
+      - name: Verificar APIs sem mostrar chaves
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          DVF_TEXT_MODEL: ${{ vars.DVF_TEXT_MODEL || 'gemini-2.5-flash' }}
+          DVF_POLLINATIONS_MODEL: ${{ vars.DVF_POLLINATIONS_MODEL || 'black-forest-labs/flux.1-schnell' }}
+          TEST_GENERATION: ${{ inputs.test_generation }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error, tempfile
+          from pathlib import Path
+          import dvf_local
+          errors = []
+          gemini = os.getenv("GEMINI_API_KEY", "")
+          poll = os.getenv("POLLINATIONS_API_KEY", "")
+          real = os.getenv("TEST_GENERATION", "").lower() == "true"
+          def get(url, headers):
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+                  return json.load(r)
+          if gemini:
+              try:
+                  model = os.environ["DVF_TEXT_MODEL"]
+                  get("https://generativelanguage.googleapis.com/v1beta/models/" + model, {"x-goog-api-key": gemini})
+                  print("Gemini: credencial e modelo acessíveis.")
+                  if real:
+                      response = dvf_local.llm("gemini", 'Responda exclusivamente JSON: {"ok":true}')
+                      if response.get("ok") is not True:
+                          raise ValueError("Resposta JSON inesperada")
+                      print("Gemini: geração real aprovada.")
+              except urllib.error.HTTPError as e:
+                  print(f"Gemini: HTTP {e.code}; confira modelo, credencial e projeto.")
+                  errors.append("Gemini")
+              except Exception:
+                  print("Gemini: falha de conexão ou geração; confira cotas e configuração.")
+                  errors.append("Gemini")
+          else:
+              print("Gemini: secret GEMINI_API_KEY ausente.")
+              errors.append("Gemini")
+          if poll:
+              if real:
+                  try:
+                      with tempfile.TemporaryDirectory() as d:
+                          output = Path(d) / "test.jpg"
+                          dvf_local.pollinations(output, "minimal illustration of a moon on dark blue background", 42, 256, 256)
+                          print("Pollinations: geração real aprovada.")
+                  except Exception:
+                      print("Pollinations: geração falhou; confira chave, modelo e saldo.")
+                      errors.append("Pollinations")
+              else:
+                  try:
+                      get("https://gen.pollinations.ai/account/balance", {"Authorization": "Bearer " + poll})
+                      print("Pollinations: chave autenticada no endpoint de saldo.")
+                  except urllib.error.HTTPError as e:
+                      if e.code == 403:
+                          print("Pollinations: chave sem escopo de saldo. Use o teste de geração opcional para confirmar.")
+                      else:
+                          print(f"Pollinations: HTTP {e.code}; confira a credencial.")
+                          errors.append("Pollinations")
+                  except Exception:
+                      print("Pollinations: consulta de saldo indisponível; teste de geração opcional necessário.")
+          else:
+              print("Pollinations: secret POLLINATIONS_API_KEY ausente.")
+              errors.append("Pollinations")
+          if errors:
+              raise SystemExit("Pendências: " + ", ".join(errors))
+          print("Verificação finalizada. Geração real só é testada quando habilitada.")
+          PY
